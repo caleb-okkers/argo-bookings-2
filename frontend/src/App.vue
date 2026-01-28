@@ -13,15 +13,32 @@
   + Add Booking
 </button>
 
+<!-- Filters -->
+<div class="filters">
+  <input
+    v-model="searchTerm"
+    class="filter-input"
+    placeholder="Search by client or service…"
+    aria-label="Search appointments"
+  />
+
+  <div class="filter-actions">
+    <button type="button" class="chip" @click="setToday">Today</button>
+    <button type="button" class="chip" @click="setThisWeek">This Week</button>
+    <button type="button" class="chip chip-reset" @click="resetFilters">All</button>
+  </div>
+</div>
+
+
 
       <h2>Upcoming Appointments</h2>
 
-      <p v-if="appointments.length === 0" class="empty">
+      <p v-if="filteredAppointments.length === 0" class="empty">
         No appointments booked yet.
       </p>
 
      <div class="cards">
-      <div class="card" v-for="appt in appointments" :key="appt.id">
+      <div class="card" v-for="appt in filteredAppointments" :key="appt.id">
   <h3>{{ appt.client_name }}</h3>
   <p class="service">{{ appt.service_name }}</p>
 
@@ -160,10 +177,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, onMounted, computed } from "vue";
 import api from "@/services/api";
 
 const appointments = ref([]);
+const searchTerm = ref("");
+const dateFilter = ref(null); // "today" | "week" | null
 
 const editingId = ref(null);
 
@@ -313,6 +332,71 @@ const formatTime = (date) =>
 
 const showDeleteModal = ref(false);
 const deleteId = ref(null);
+
+
+const isSameDay = (a, b) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+const startOfWeek = (d) => {
+  const date = new Date(d);
+  const day = date.getDay(); // 0 Sun ... 6 Sat
+  const diff = (day === 0 ? -6 : 1) - day; // Monday start
+  date.setDate(date.getDate() + diff);
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
+
+const endOfWeek = (d) => {
+  const s = startOfWeek(d);
+  const e = new Date(s);
+  e.setDate(e.getDate() + 6);
+  e.setHours(23, 59, 59, 999);
+  return e;
+};
+
+const setToday = () => (dateFilter.value = "today");
+const setThisWeek = () => (dateFilter.value = "week");
+const resetFilters = () => {
+  searchTerm.value = "";
+  dateFilter.value = null;
+};
+
+////
+
+const filteredAppointments = computed(() => {
+  const term = searchTerm.value.trim().toLowerCase();
+  const now = new Date();
+
+  return appointments.value
+    .filter((a) => {
+      // text filter
+      if (!term) return true;
+      const client = (a.client_name || "").toLowerCase();
+      const service = (a.service_name || "").toLowerCase();
+      return client.includes(term) || service.includes(term);
+    })
+    .filter((a) => {
+      // date filter (based on start_time)
+      if (!dateFilter.value) return true;
+      const start = new Date(a.start_time);
+
+      if (dateFilter.value === "today") {
+        return isSameDay(start, now);
+      }
+
+      if (dateFilter.value === "week") {
+        const s = startOfWeek(now);
+        const e = endOfWeek(now);
+        return start >= s && start <= e;
+      }
+
+      return true;
+    })
+    .sort((a, b) => new Date(a.start_time) - new Date(b.start_time));
+});
+
 
 </script>
 
@@ -596,6 +680,56 @@ body {
   font-weight: bold;
   cursor: pointer;
   font-size: 1rem;
+}
+
+
+.filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1rem 0 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .filters {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.filter-input {
+  width: 100%;
+  max-width: 420px;
+  padding: 0.7rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid #ddd;
+  outline: none;
+}
+
+.filter-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.chip {
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid #ddd;
+  background: white;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.chip:hover {
+  background: #f3f4f6;
+}
+
+.chip-reset {
+  border-color: transparent;
+  background: #e5e7eb;
 }
 
 </style>
