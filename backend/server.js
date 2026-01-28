@@ -1,0 +1,10 @@
+// backend/server.js
+const app = require("./app");
+require("dotenv").config();
+
+const PORT = process.env.PORT || 4000;
+
+// Bind to 0.0.0.0 so Docker can expose it
+app.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server running on port ${PORT}`);
+});
